@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="description" content="Stubbed Wikipedia article on Student's t-test for end-to-end testing." />
+  <title>Student's t-test — Stubbed Wikipedia E2E Fixture</title>
+  <link rel="stylesheet" href="../src/content/content.css" />
+</head>
+<body>
+  <article id="wiki-article">
+    <h1>Student's t-test</h1>
+    <h2>History and background</h2>
+    <p id="p-intro">
+      The <b id="b-term">t-test</b> is a statistical test used to test whether the difference between the
+      response of two groups is <a href="#sig">statistically significant</a> or not.
+      It is any <i id="i-hyp">statistical hypothesis test</i> in which the test statistic follows a
+      Student's <i>t</i>-distribution under the null hypothesis.<sup>[1]</sup>
+    </p>
+    <h2>Assumptions</h2>
+    <p id="p-assumptions">
+      Most <i>t</i>-test statistics have the form <i>t</i> = <i>Z</i> / <i>s</i>, where <i>Z</i> and <i>s</i> are
+      functions of the data, assuming the sample mean follows a normal distribution with unknown variance.
+    </p>
+    <h2>Verbose Tutorial Paragraph</h2>
+    <p id="p-verbose">
+      Every single time you run an experiment with two small groups of measurements, you might wonder whether the
+      difference in their averages happened purely by random luck or reflects a real underlying effect. Because
+      you rarely know the true population standard deviation ahead of time, you estimate it from your sample data.
+    </p>
+    <textarea id="notes-box">Editable user notes about degrees of freedom and p-values.</textarea>
+    <table>
+      <tr><td id="cell-1">Group A mean</td><td id="cell-2">Group B mean</td></tr>
+    </table>
+  </article>
+
+  <pre id="results">RUNNING</pre>
+
+  <!-- Stubbed Chrome Extension runtime + real service-worker message dispatcher -->
+  <script type="module">
+    import { DEFAULT_SETTINGS, PROVIDERS, getContextBudgetForProvider } from '../src/shared/constants.js';
+    import { formatPageContext } from '../src/shared/context.js';
+    import { buildRewritePrompts, sanitizeRewriteOutput } from '../src/shared/prompts.js';
+    import { generateRewrite } from '../src/background/providers.js';
+
+    // Shared mutable test harness controller exposed on window.__E2E__
+    const harness = (window.__E2E__ = {
+      settings: structuredClone(DEFAULT_SETTINGS),
+      fetchCalls: [],
+      fetchHandler: null,
+      languageModelCalls: [],
+      contentMessageListeners: [],
+      storageChangeListeners: [],
+      openedOptionsCount: 0,
+      resetNetwork() {
+        this.fetchCalls = [];
+        this.fetchHandler = null;
+        this.languageModelCalls = [];
+      }
+    });
+
+    function jsonResponse(body, status = 200) {
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        headers: { get: () => 'application/json' },
+        json: async () => body,
+        text: async () => JSON.stringify(body)
+      };
+    }
+
+    async function stubbedFetch(url, init = {}) {
+      const parsedBody = init.body ? JSON.parse(init.body) : null;
+      harness.fetchCalls.push({ url, method: init.method || 'GET', headers: init.headers || {}, body: parsedBody });
+      if (!harness.fetchHandler) {
+        throw new Error(`Unexpected unstubbed fetch to ${url}`);
+      }
+      return harness.fetchHandler(url, init, parsedBody, jsonResponse);
+    }
+
+    // Wire a realistic chrome.* stub connecting content.js directly to real providers.js / prompts.js
+    window.chrome = {
+      runtime: {
+        id: 'huh-duh-e2e-test-ext-id',
+        lastError: null,
+        sendMessage(message, callback) {
+          (async () => {
+            try {
+              let response;
+              if (message.type === 'GET_SETTINGS') {
+                response = { ok: true, settings: structuredClone(harness.settings) };
+              } else if (message.type === 'BUILD_LOCAL_PROMPTS') {
+                const budget = getContextBudgetForProvider(PROVIDERS.CHROME_BUILTIN);
+                const formattedContext =
+                  harness.settings.includeFullPageContext !== false
+                    ? formatPageContext(message.pageContext, message.selectedText, budget)
+                    : '';
+                const prompts = buildRewritePrompts({
+                  mode: message.mode,
+                  selectedText: message.selectedText,
+                  formattedContext,
+                  huhStyle: harness.settings.huhStyle,
+                  duhStyle: harness.settings.duhStyle
+                });
+                response = { ok: true, prompts, settings: structuredClone(harness.settings) };
+              } else if (message.type === 'SANITIZE_OUTPUT') {
+                response = { ok: true, text: sanitizeRewriteOutput(message.rawText || '') };
+              } else if (message.type === 'REWRITE_TEXT') {
+                const result = await generateRewrite({
+                  mode: message.mode,
+                  selectedText: message.selectedText,
+                  pageContext: message.pageContext,
+                  settings: harness.settings,
+                  fetchImpl: stubbedFetch,
+                  skipBuiltin: Boolean(message.skipBuiltin),
+                  timeoutMs: 4000
+                });
+                response = { ok: true, ...result };
+              } else if (message.type === 'OPEN_OPTIONS') {
+                harness.openedOptionsCount++;
+                response = { ok: true };
+              } else {
+                response = { ok: false, error: `Unknown message: ${message.type}` };
+              }
+              callback?.(response);
+            } catch (err) {
+              callback?.({ ok: false, error: err?.message || String(err) });
+            }
+          })();
+        },
+        onMessage: {
+          addListener(fn) {
+            harness.contentMessageListeners.push(fn);
+          }
+        }
+      },
+      storage: {
+        onChanged: {
+          addListener(fn) {
+            harness.storageChangeListeners.push(fn);
+          }
+        }
+      }
+    };
+
+    harness.updateSettings = (partial) => {
+      const oldValue = structuredClone(harness.settings);
+      harness.settings = {
+        ...harness.settings,
+        ...partial,
+        apiKeys: { ...harness.settings.apiKeys, ...(partial.apiKeys || {}) },
+        models: { ...harness.settings.models, ...(partial.models || {}) }
+      };
+      for (const fn of harness.storageChangeListeners) {
+        fn({ huhDuhSettings: { oldValue, newValue: structuredClone(harness.settings) } }, 'local');
+      }
+    };
+
+    harness.sendToContentScript = (message) =>
+      new Promise((resolve) => {
+        for (const fn of harness.contentMessageListeners) {
+          let responded = false;
+          const keepOpen = fn(message, {}, (res) => {
+            responded = true;
+            resolve(res);
+          });
+          if (responded || keepOpen) return;
+        }
+        resolve(null);
+      });
+
+    // Helper to load classic content scripts sequentially in exact manifest.json order
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error(`Failed to load ${src}`));
+        document.body.appendChild(s);
+      });
+    }
+
+    function setStubbedLanguageModel({
+      availability = 'available',
+      streamChunks = null,
+      promptHandler = null
+    } = {}) {
+      if (availability === 'missing') {
+        delete window.LanguageModel;
+        return;
+      }
+      window.LanguageModel = {
+        async availability(opts) {
+          harness.languageModelCalls.push({ op: 'availability', opts });
+          return availability;
+        },
+        async params() {
+          return { defaultTopK: 3, maxTopK: 128, defaultTemperature: 1, maxTemperature: 2 };
+        },
+        async create(opts = {}) {
+          harness.languageModelCalls.push({ op: 'create', opts });
+          return {
+            promptStreaming(input) {
+              harness.languageModelCalls.push({ op: 'promptStreaming', input });
+              if (promptHandler) {
+                return promptHandler(input);
+              }
+              const chunks = streamChunks || ['Stubbed ', 'rewrite.'];
+              return {
+                async *[Symbol.asyncIterator]() {
+                  for (const chunk of chunks) {
+                    await new Promise((r) => setTimeout(r, 5));
+                    yield chunk;
+                  }
+                }
+              };
+            },
+            async prompt(input) {
+              harness.languageModelCalls.push({ op: 'prompt', input });
+              return (streamChunks || ['Stubbed rewrite.']).join('');
+            },
+            destroy() {
+              harness.languageModelCalls.push({ op: 'destroy' });
+            }
+          };
+        }
+      };
+    }
+
+    function selectElementContents(el) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    }
+
+    async function waitFor(predicate, timeoutMs = 2500) {
+      const start = Date.now();
+      while (Date.now() - start < timeoutMs) {
+        const val = predicate();
+        if (val) return val;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      throw new Error('Timed out waiting for condition');
+    }
+
+    function assert(cond, msg = 'Assertion failed') {
+      if (!cond) throw new Error(msg);
+    }
+
+    function assertEqual(actual, expected, msg = '') {
+      if (actual !== expected) {
+        throw new Error(`${msg} Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+      }
+    }
+
+    // Boot extension scripts with LanguageModel initially available
+    setStubbedLanguageModel({ availability: 'available' });
+    await loadScript('../src/content/context-extractor.js');
+    await loadScript('../src/content/replacer.js');
+    await loadScript('../src/content/builtin-ai.js');
+    await loadScript('../src/content/content.js');
+
+    const shadow = document.getElementById('huh-duh-shadow-host').shadowRoot;
+    const pillEl = shadow.getElementById('hd-pill');
+    const btnHuh = shadow.getElementById('hd-btn-huh');
+    const btnDuh = shadow.getElementById('hd-btn-duh');
+    const popoverEl = shadow.getElementById('hd-popover');
+    const popSwitch = shadow.getElementById('hd-pop-switch');
+    const popRestore = shadow.getElementById('hd-pop-restore');
+    const cardEl = shadow.getElementById('hd-card');
+    const cardBody = shadow.getElementById('hd-card-body');
+    const cardClose = shadow.getElementById('hd-card-close');
+    const toastEl = shadow.getElementById('hd-toast');
+    const toastMsg = shadow.getElementById('hd-toast-msg');
+
+    const results = [];
+    async function runE2E(name, fn) {
+      try {
+        harness.resetNetwork();
+        await harness.sendToContentScript({ type: 'RESTORE_ALL' });
+        cardClose.click();
+        await fn();
+        results.push(`PASS: ${name}`);
+      } catch (err) {
+        results.push(`FAIL: ${name} -> ${err?.stack || err?.message || err}`);
+      }
+    }
+
+    // --- E2E 1: Full Huh? flow with streaming LanguageModel + real HTML formatting + page context ---
+    await runE2E('E2E 1: highlight -> pill -> Huh? -> streamed Gemini Nano -> formatted in-place DOM', async () => {
+      harness.updateSettings({ provider: PROVIDERS.FREE_AUTO, showFloatingPill: true });
+      setStubbedLanguageModel({
+        availability: 'available',
+        streamChunks: [
+          'A *t*-test checks whether ',
+          'two groups of size *n* ',
+          'show a **real difference** rather than luck.'
+        ]
+      });
+
+      const pIntro = document.getElementById('p-intro');
+      const originalHtml = pIntro.innerHTML;
+      selectElementContents(pIntro);
+
+      await waitFor(() => pillEl.classList.contains('visible'));
+      btnHuh.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      btnHuh.click();
+
+      const replaced = await waitFor(() =>
+        pIntro.querySelector('.hd-replaced[data-hd-state="rewritten"]')
+      );
+
+      // Verify full-page context & ELI5 prompt were sent to stubbed LanguageModel
+      const createCall = harness.languageModelCalls.find((c) => c.op === 'create');
+      const promptCall = harness.languageModelCalls.find((c) => c.op === 'promptStreaming');
+      assert(createCall, 'LanguageModel.create was not called');
+      assert(
+        /explainlikeimfive/i.test(createCall.opts.initialPrompts[0].content),
+        'Missing ELI5 system prompt'
+      );
+      assert(promptCall.input.includes("Title: Student's t-test"), 'Missing page title in context');
+      assert(promptCall.input.includes('Assumptions'), 'Missing full-page headings/context');
+      assertEqual(harness.fetchCalls.length, 0, 'Should not hit cloud fetch when Built-in AI succeeded');
+
+      // Verify inline Markdown rendered as real HTML tags (no raw * or **)
+      const slot = replaced.querySelector('.hd-replaced-text');
+      assertEqual(slot.getAttribute('aria-busy'), 'false');
+      assertEqual(slot.querySelectorAll('em').length, 2);
+      assertEqual(slot.querySelectorAll('em')[0].textContent, 't');
+      assertEqual(slot.querySelectorAll('em')[1].textContent, 'n');
+      assertEqual(slot.querySelector('strong').textContent, 'real difference');
+      assert(!slot.textContent.includes('*'), 'Raw asterisk leaked into rendered text');
+
+      // Toggle to Original -> exact Wikipedia markup (<b>, <a>, <i>) restored
+      const toggleBtn = replaced.querySelector('.hd-indicator');
+      assertEqual(toggleBtn.textContent, 'Huh?');
+      toggleBtn.click();
+      assertEqual(replaced.dataset.hdState, 'original');
+      assertEqual(toggleBtn.textContent, 'Original');
+      assert(slot.querySelector('b#b-term') !== null, 'Original <b> tag not preserved');
+      assert(slot.querySelector('a') !== null, 'Original <a> tag not preserved');
+
+      // Toggle back to Rewrite
+      toggleBtn.click();
+      assertEqual(replaced.dataset.hdState, 'rewritten');
+      assertEqual(toggleBtn.textContent, 'Huh?');
+
+      // Open action menu popover -> click Restore & remove -> exact original DOM restored
+      replaced.querySelector('.hd-indicator-menu').click();
+      await waitFor(() => popoverEl.classList.contains('visible'));
+      popRestore.click();
+      assertEqual(pIntro.querySelector('.hd-replaced'), null);
+      assertEqual(pIntro.innerHTML, originalHtml);
+    });
+
+    // --- E2E 2: Built-in AI unavailable -> public free fallback (429 on #1 -> 200 on #2) + Switch Mode ---
+    await runE2E('E2E 2: Smart Free Auto cloud fallback (429 -> 200) & Switch Mode Huh? -> Duh!', async () => {
+      harness.updateSettings({ provider: PROVIDERS.FREE_AUTO });
+      setStubbedLanguageModel({ availability: 'unavailable' });
+
+      let callNum = 0;
+      harness.fetchHandler = async (url, _init, body, mkJson) => {
+        callNum++;
+        if (callNum === 1) {
+          assert(url.includes('api.llm7.io'), 'Expected LLM7 as first fallback');
+          return mkJson({ error: { message: 'Rate limit exceeded' } }, 429);
+        }
+        if (callNum === 2) {
+          assert(url.includes('text.pollinations.ai'), 'Expected Pollinations as second fallback');
+          return mkJson({
+            choices: [{ message: { content: 'Simple cloud explanation of *t* = *Z* / *s*.' } }]
+          });
+        }
+        // Third call: Switch to Duh!
+        const sys = body.messages[0].content;
+        assert(/ALREADY knows the background/i.test(sys), 'Expected Duh! prompt on mode switch');
+        return mkJson({
+          choices: [{ message: { content: 'Form `t = Z / s` under normal mean, unknown variance.' } }]
+        });
+      };
+
+      const pAssump = document.getElementById('p-assumptions');
+      selectElementContents(pAssump);
+      await waitFor(() => pillEl.classList.contains('visible'));
+      btnHuh.click();
+
+      const replaced = await waitFor(() =>
+        pAssump.querySelector('.hd-replaced[data-hd-mode="huh"][data-hd-state="rewritten"]')
+      );
+      assertEqual(harness.fetchCalls.length, 2);
+      assertEqual(replaced.querySelector('.hd-replaced-text em').textContent, 't');
+
+      // Open menu and switch to Duh!
+      replaced.querySelector('.hd-indicator-menu').click();
+      await waitFor(() => popoverEl.classList.contains('visible'));
+      popSwitch.click();
+
+      await waitFor(() => replaced.dataset.hdMode === 'duh' && replaced.dataset.hdState === 'rewritten');
+      assertEqual(replaced.querySelector('.hd-indicator').textContent, 'Duh!');
+      assertEqual(replaced.querySelector('.hd-replaced-text code').textContent, 't = Z / s');
+    });
+
+    // --- E2E 3: Gemini Nano QuotaExceededError automatically retries locally with compact context ---
+    await runE2E('E2E 3: Gemini Nano QuotaExceededError retries locally with compact context (no cloud fetch)', async () => {
+      harness.updateSettings({ provider: PROVIDERS.FREE_AUTO });
+      let attempts = 0;
+      setStubbedLanguageModel({
+        availability: 'available',
+        promptHandler() {
+          attempts++;
+          if (attempts === 1) {
+            const err = new Error('Input exceeds model token quota');
+            err.name = 'QuotaExceededError';
+            throw err;
+          }
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield 'Compact retry succeeded locally.';
+            }
+          };
+        }
+      });
+
+      const pVerbose = document.getElementById('p-verbose');
+      selectElementContents(pVerbose);
+      await waitFor(() => pillEl.classList.contains('visible'));
+      btnDuh.click();
+
+      const replaced = await waitFor(() =>
+        pVerbose.querySelector('.hd-replaced[data-hd-mode="duh"][data-hd-state="rewritten"]')
+      );
+      assertEqual(attempts, 2, 'Should retry locally once on QuotaExceededError');
+      assertEqual(harness.fetchCalls.length, 0, 'Should NOT fall back to cloud when compact local retry succeeds');
+      assertEqual(replaced.querySelector('.hd-replaced-text').textContent, 'Compact retry succeeded locally.');
+    });
+
+    // --- E2E 4: BYOK Google Gemini provider routes directly with x-goog-api-key ---
+    await runE2E('E2E 4: BYOK Google Gemini provider uses header key and full page context', async () => {
+      harness.updateSettings({
+        provider: PROVIDERS.GEMINI,
+        apiKeys: { [PROVIDERS.GEMINI]: 'stub-gemini-key-123' },
+        models: { [PROVIDERS.GEMINI]: 'gemini-2.5-flash' }
+      });
+
+      harness.fetchHandler = async (url, init, body, mkJson) => {
+        assert(url.includes('generativelanguage.googleapis.com'));
+        assert(url.includes('gemini-2.5-flash:generateContent'));
+        assertEqual(init.headers['x-goog-api-key'], 'stub-gemini-key-123');
+        assert(body.contents[0].parts[0].text.includes("Student's t-test"));
+        return mkJson({
+          candidates: [{ content: { parts: [{ text: 'Gemini **concise** takeaway.' }] } }]
+        });
+      };
+
+      const pVerbose = document.getElementById('p-verbose');
+      selectElementContents(pVerbose);
+      await waitFor(() => pillEl.classList.contains('visible'));
+      btnDuh.click();
+
+      const replaced = await waitFor(() =>
+        pVerbose.querySelector('.hd-replaced[data-hd-mode="duh"][data-hd-state="rewritten"]')
+      );
+      assertEqual(replaced.querySelector('.hd-replaced-text strong').textContent, 'concise');
+      assertEqual(harness.fetchCalls.length, 1);
+    });
+
+    // --- E2E 5: Editable <textarea> uses Shadow DOM fallback card without mutating input ---
+    await runE2E('E2E 5: Editable <textarea> opens fallback card and leaves textarea intact', async () => {
+      harness.updateSettings({ provider: PROVIDERS.FREE_AUTO });
+      setStubbedLanguageModel({
+        availability: 'available',
+        streamChunks: ['Clean summary for *p*-values.']
+      });
+
+      const ta = document.getElementById('notes-box');
+      const originalVal = ta.value;
+      ta.focus();
+      ta.setSelectionRange(0, originalVal.length);
+      ta.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+      await waitFor(() => pillEl.classList.contains('visible'));
+      btnDuh.click();
+
+      await waitFor(() => cardEl.classList.contains('visible') && cardBody.querySelector('em'));
+      assertEqual(cardBody.querySelector('em').textContent, 'p');
+      assertEqual(ta.value, originalVal, 'Textarea content must remain untouched');
+      cardClose.click();
+    });
+
+    // --- E2E 6: All providers fail -> clean DOM rollback + error toast with Settings button ---
+    await runE2E('E2E 6: Provider failure rolls back DOM cleanly and shows error toast', async () => {
+      harness.updateSettings({ provider: PROVIDERS.FREE_AUTO });
+      setStubbedLanguageModel({ availability: 'unavailable' });
+      harness.fetchHandler = async (_url, _init, _body, mkJson) =>
+        mkJson({ error: { message: 'Service unavailable' } }, 503);
+
+      const pIntro = document.getElementById('p-intro');
+      const originalHtml = pIntro.innerHTML;
+      selectElementContents(pIntro);
+      await waitFor(() => pillEl.classList.contains('visible'));
+      btnHuh.click();
+
+      await waitFor(() => toastEl.classList.contains('visible') && toastEl.classList.contains('error'));
+      assert(toastMsg.textContent.includes('temporarily unavailable'), 'Expected friendly error toast');
+      assertEqual(pIntro.querySelector('.hd-replaced'), null, 'Pending wrapper must be rolled back');
+      assertEqual(pIntro.innerHTML, originalHtml, 'Original HTML must be restored cleanly on error');
+    });
+
+    // --- E2E 7: Popup / context-menu messaging (GET_PAGE_STATUS, TRIGGER, RESTORE_ALL) ---
+    await runE2E('E2E 7: Popup & context-menu messaging round-trip + RESTORE_ALL', async () => {
+      harness.updateSettings({ provider: PROVIDERS.FREE_AUTO });
+      setStubbedLanguageModel({
+        availability: 'available',
+        streamChunks: ['Triggered from context menu.']
+      });
+
+      const pVerbose = document.getElementById('p-verbose');
+      const originalHtml = pVerbose.innerHTML;
+      selectElementContents(pVerbose);
+
+      const statusBefore = await harness.sendToContentScript({ type: 'GET_PAGE_STATUS' });
+      assertEqual(statusBefore.ok, true);
+      assertEqual(statusBefore.hasSelection, true);
+      assertEqual(statusBefore.stats.total, 0);
+      assertEqual(statusBefore.builtinAI.status, 'available');
+
+      await harness.sendToContentScript({ type: 'TRIGGER_REWRITE_FROM_BACKGROUND', mode: 'duh' });
+      await waitFor(() => pVerbose.querySelector('.hd-replaced[data-hd-state="rewritten"]'));
+
+      const statusAfter = await harness.sendToContentScript({ type: 'GET_PAGE_STATUS' });
+      assertEqual(statusAfter.stats.total, 1);
+
+      const restoreRes = await harness.sendToContentScript({ type: 'RESTORE_ALL' });
+      assertEqual(restoreRes.restoredCount, 1);
+      assertEqual(pVerbose.innerHTML, originalHtml);
+    });
+
+    const failed = results.filter((r) => r.startsWith('FAIL:'));
+    document.getElementById('results').textContent =
+      `E2E SUMMARY: ${results.length - failed.length}/${results.length} PASSED\n` + results.join('\n');
+    document.title = failed.length === 0 ? 'E2E_ALL_PASSED' : 'E2E_FAILED';
+  </script>
+</body>
+</html>

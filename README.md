@@ -50,9 +50,19 @@ API keys are stored locally in your browser (`chrome.storage.local`) and are onl
 
 ---
 
-## Running Automated Tests
+## Running Automated & End-to-End Tests
 
-Requires Node.js 18+ (uses the built-in `node:test` runner, zero dependencies):
+All unit and end-to-end tests stub out page fetches, `chrome.*` messaging, `LanguageModel` streaming, and cloud `fetch` calls—so they run completely offline with zero API keys or external dependencies.
+
+### Option 1: Real Headless Chrome E2E Runner (Windows — no Node.js required)
+
+Runs both [tests/browser-test.html](tests/browser-test.html) and [tests/e2e.html](tests/e2e.html) against real Chromium DOM, Shadow DOM, and Popover APIs:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tests\run-e2e.ps1
+```
+
+### Option 2: Node.js Test Runner (Node 18+ / CI)
 
 ```bash
 node --test tests/*.test.js

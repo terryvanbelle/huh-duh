@@ -546,7 +546,7 @@
           editableEl: active
         };
       }
-      return null;
+      // If the focused input has no selection, fall through to check window.getSelection()
     }
 
     const sel = window.getSelection();

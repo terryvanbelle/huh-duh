@@ -286,3 +286,30 @@ test('replacer rejects editable elements and cross-table-cell selections cleanly
   assert.equal(tableCheck.replaceable, false);
   assert.equal(tableCheck.reason, 'cross-table-cell');
 });
+
+test('replacer converts inline markdown (*n*, **bold**, `code`) to real HTML elements', () => {
+  const createReplacer = loadReplacerFactory();
+  const { doc, createRangeForNode } = createMiniDom();
+  const replacer = createReplacer(doc);
+
+  const p = doc.createElement('p');
+  const txt = doc.createTextNode('Original passage');
+  p.appendChild(txt);
+  doc.body.appendChild(p);
+
+  const range = createRangeForNode(p, txt);
+  const pending = replacer.createPendingReplacement(range, 'huh', 'Original passage');
+  replacer.applyRewrite(
+    pending.id,
+    'The *t*-test checks sample size *n* with **strong confidence** using `ETag` (not 2 * 3 * 4 or snake_case_name).',
+    { providerLabel: 'Test' }
+  );
+
+  const slot = pending.entry.textSlot;
+  const tags = slot.childNodes.filter((n) => n.nodeType === 1).map((n) => `${n.tagName}:${n.textContent}`);
+  assert.deepEqual(tags, ['EM:t', 'EM:n', 'STRONG:strong confidence', 'CODE:ETag']);
+  assert.equal(
+    slot.textContent,
+    'The t-test checks sample size n with strong confidence using ETag (not 2 * 3 * 4 or snake_case_name).'
+  );
+});

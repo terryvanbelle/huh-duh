@@ -53,6 +53,63 @@
     return copy;
   }
 
+  // Safe inline Markdown -> DOM renderer (no innerHTML).
+  // Handles `code`, ***bold italic***, **bold**, __bold__, *italic* (including *n*, *t*-test),
+  // and _italic_ while leaving math (2 * 3 * 4) and identifiers (snake_case_name) untouched.
+  const INLINE_MD_RE =
+    /`([^`\n]+)`|\*\*\*([^*\s\n](?:[^*\n]*?[^*\s\n])?)\*\*\*|\*\*([^*\s\n](?:[^*\n]*?[^*\s\n])?)\*\*|(?<!\w)__([^_\s\n](?:[^_\n]*?[^_\s\n])?)__(?!\w)|\*([^*\s\n](?:[^*\n]*?[^*\s\n])?)\*|(?<!\w)_([^_\s\n](?:[^_\n]*?[^_\s\n])?)_(?!\w)/g;
+
+  function appendFormattedInline(parent, text, doc, depth = 0) {
+    if (!text) return;
+    if (depth > 3) {
+      parent.appendChild(doc.createTextNode(text));
+      return;
+    }
+
+    const re = new RegExp(INLINE_MD_RE.source, 'g');
+    let lastIndex = 0;
+    let match;
+
+    while ((match = re.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        parent.appendChild(doc.createTextNode(text.slice(lastIndex, match.index)));
+      }
+
+      if (match[1] !== undefined) {
+        const code = doc.createElement('code');
+        code.className = 'hd-inline-code';
+        code.textContent = match[1];
+        parent.appendChild(code);
+      } else if (match[2] !== undefined) {
+        const strong = doc.createElement('strong');
+        const em = doc.createElement('em');
+        appendFormattedInline(em, match[2], doc, depth + 1);
+        strong.appendChild(em);
+        parent.appendChild(strong);
+      } else if (match[3] !== undefined || match[4] !== undefined) {
+        const strong = doc.createElement('strong');
+        appendFormattedInline(strong, match[3] ?? match[4], doc, depth + 1);
+        parent.appendChild(strong);
+      } else if (match[5] !== undefined || match[6] !== undefined) {
+        const em = doc.createElement('em');
+        appendFormattedInline(em, match[5] ?? match[6], doc, depth + 1);
+        parent.appendChild(em);
+      }
+
+      lastIndex = re.lastIndex;
+    }
+
+    if (lastIndex < text.length) {
+      parent.appendChild(doc.createTextNode(text.slice(lastIndex)));
+    }
+  }
+
+  function normalizeLinePrefix(line) {
+    return line
+      .replace(/^\s*#{1,6}\s+/, '')
+      .replace(/^\s*[-*]\s+/, '• ');
+  }
+
   function renderRewrittenContent(container, text, isBlock, doc) {
     container.textContent = '';
     const trimmed = String(text || '').trim();
@@ -67,7 +124,13 @@
       paragraphs.forEach((para, idx) => {
         const p = doc.createElement('span');
         p.className = 'hd-paragraph';
-        p.textContent = para;
+        const subLines = para.split('\n');
+        subLines.forEach((subLine, sIdx) => {
+          appendFormattedInline(p, normalizeLinePrefix(subLine), doc);
+          if (sIdx < subLines.length - 1) {
+            p.appendChild(doc.createElement('br'));
+          }
+        });
         container.appendChild(p);
         if (idx < paragraphs.length - 1) {
           container.appendChild(doc.createElement('br'));
@@ -78,7 +141,7 @@
 
     const lines = trimmed.split('\n');
     lines.forEach((line, idx) => {
-      container.appendChild(doc.createTextNode(line));
+      appendFormattedInline(container, normalizeLinePrefix(line), doc);
       if (idx < lines.length - 1) {
         container.appendChild(doc.createElement('br'));
       }
@@ -366,4 +429,5 @@
   }
 
   ns.createReplacer = createReplacer;
+  ns.renderRewrittenContent = renderRewrittenContent;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

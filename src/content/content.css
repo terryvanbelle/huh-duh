@@ -89,6 +89,22 @@
   color: inherit;
 }
 
+.hd-replaced-text em {
+  font-style: italic;
+}
+
+.hd-replaced-text strong {
+  font-weight: 700;
+}
+
+.hd-replaced-text .hd-inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background-color: rgba(100, 116, 139, 0.16);
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+
 .hd-paragraph {
   display: inline;
 }

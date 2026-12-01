@@ -39,7 +39,7 @@ export function buildRewritePrompts({
     '1. Preserve every factual claim, number, date, direction of causality, and important qualifier accurately.',
     '2. Never invent statistics, quotes, citations, or claims not supported by the selected text, the surrounding page context, or well-established general definitions of terms.',
     '3. Resolve pronouns, acronyms, and domain references using the full page context so the rewrite fits seamlessly into the article.',
-    '4. Output ONLY the rewritten text ready to replace the selected passage in-place on the webpage. Do NOT add meta-commentary, preamble (no "Here is...", "Sure!", "In simple terms:"), or surrounding quotation marks.'
+    '4. Output ONLY the rewritten text ready to replace the selected passage in-place on the webpage. Do NOT add meta-commentary, preamble (no "Here is...", "Sure!", "In simple terms:"), Markdown headings (#), code fences, or surrounding quotation marks. Use formatting sparingly (italics only for genuine emphasis or math variables like *n* or *t*).'
   ].join('\n');
 
   let systemPrompt;

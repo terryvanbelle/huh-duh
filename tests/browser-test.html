@@ -250,6 +250,23 @@
       assertEqual(check.reason, 'cross-table-cell');
     });
 
+    await runTest('real DOM: inline markdown (*n*, **bold**, `code`) renders as real HTML tags', () => {
+      const box = document.createElement('span');
+      window.__HUH_DUH__.renderRewrittenContent(
+        box,
+        'Sample size *n* in a _t_-test uses **bold** and `ETag`, keeping 2 * 3 * 4 and snake_case_name.',
+        false,
+        document
+      );
+      assertEqual(box.querySelectorAll('em').length, 2);
+      assertEqual(box.querySelectorAll('em')[0].textContent, 'n');
+      assertEqual(box.querySelectorAll('em')[1].textContent, 't');
+      assertEqual(box.querySelector('strong').textContent, 'bold');
+      assertEqual(box.querySelector('code').textContent, 'ETag');
+      assert(box.textContent.includes('2 * 3 * 4'));
+      assert(box.textContent.includes('snake_case_name'));
+    });
+
     const failed = results.filter((r) => r.startsWith('FAIL:'));
     document.getElementById('results').textContent =
       `SUMMARY: ${results.length - failed.length}/${results.length} PASSED\n` + results.join('\n');

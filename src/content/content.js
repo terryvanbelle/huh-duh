@@ -204,6 +204,15 @@
         overflow-y: auto;
         white-space: pre-wrap;
       }
+      .hd-card-body em { font-style: italic; }
+      .hd-card-body strong { font-weight: 700; }
+      .hd-card-body .hd-inline-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.9em;
+        background: rgba(255, 255, 255, 0.12);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
       .hd-card-footer {
         display: flex;
         align-items: center;
@@ -442,9 +451,13 @@
     cardBadge.textContent = mode === 'huh' ? 'Huh?' : 'Duh!';
     cardBadge.className = `hd-card-badge ${mode}`;
     cardHeading.textContent = mode === 'huh' ? 'Simplified with context' : 'Concise summary';
-    cardBody.textContent = text;
+    if (ns.renderRewrittenContent) {
+      ns.renderRewrittenContent(cardBody, text, true, document);
+    } else {
+      cardBody.textContent = text;
+    }
     cardModel.textContent = modelInfo || '';
-    cardCopy.onclick = () => copyToClipboard(text);
+    cardCopy.onclick = () => copyToClipboard(cardBody.textContent || text);
 
     cardEl.classList.add('visible');
     const cardRect = cardEl.getBoundingClientRect();
@@ -800,6 +813,8 @@
         onPartialText: (partial) => {
           if (pendingId) {
             replacer.setStreamingText(pendingId, partial);
+          } else if (ns.renderRewrittenContent) {
+            ns.renderRewrittenContent(cardBody, partial, true, document);
           } else {
             cardBody.textContent = partial;
           }
@@ -909,7 +924,11 @@
 
   popCopy.addEventListener('click', () => {
     if (!activeMenuEntry) return;
-    copyToClipboard(activeMenuEntry.rewrittenText);
+    const cleanText =
+      activeMenuEntry.state === 'rewritten' && activeMenuEntry.textSlot?.textContent
+        ? activeMenuEntry.textSlot.textContent
+        : activeMenuEntry.rewrittenText.replace(/[*_`]/g, '');
+    copyToClipboard(cleanText);
     hidePopover();
   });
 

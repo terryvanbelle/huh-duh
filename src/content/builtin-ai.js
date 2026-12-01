@@ -112,6 +112,8 @@
               const clamped = Math.max(0, Math.min(100, pct));
               if (clamped < 100) {
                 onDownloadProgress?.(clamped);
+              } else {
+                onThinking?.();
               }
             });
           }

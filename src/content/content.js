@@ -524,7 +524,30 @@
 
   let selectionDebounceTimer = null;
 
+  function isExtensionAlive() {
+    try {
+      return Boolean(chrome?.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
+  function teardownStaleInstance() {
+    clearTimeout(selectionDebounceTimer);
+    clearTimeout(toastTimer);
+    host.remove();
+    document.removeEventListener('mouseup', onMouseUp);
+    document.removeEventListener('selectionchange', onSelectionChange);
+    document.removeEventListener('keyup', onKeyUp);
+    document.removeEventListener('mousedown', onMouseDown);
+    window.removeEventListener('scroll', onScroll);
+  }
+
   function handleSelectionChange() {
+    if (!isExtensionAlive()) {
+      teardownStaleInstance();
+      return;
+    }
     if (!settings.showFloatingPill) {
       hidePill();
       return;
@@ -539,19 +562,31 @@
     showPillForRect(captured.rect);
   }
 
-  document.addEventListener('mouseup', (e) => {
+  function onMouseUp(e) {
+    if (!isExtensionAlive()) {
+      teardownStaleInstance();
+      return;
+    }
     if (host.contains(e.target) || e.composedPath?.().includes(host)) return;
     if (e.target?.closest?.('.hd-indicator-group')) return;
     clearTimeout(selectionDebounceTimer);
     selectionDebounceTimer = setTimeout(handleSelectionChange, 20);
-  });
+  }
 
-  document.addEventListener('selectionchange', () => {
+  function onSelectionChange() {
+    if (!isExtensionAlive()) {
+      teardownStaleInstance();
+      return;
+    }
     clearTimeout(selectionDebounceTimer);
     selectionDebounceTimer = setTimeout(handleSelectionChange, 150);
-  });
+  }
 
-  document.addEventListener('keyup', (e) => {
+  function onKeyUp(e) {
+    if (!isExtensionAlive()) {
+      teardownStaleInstance();
+      return;
+    }
     if (e.key === 'Escape') {
       hidePill();
       hidePopover();
@@ -562,20 +597,34 @@
       clearTimeout(selectionDebounceTimer);
       selectionDebounceTimer = setTimeout(handleSelectionChange, 25);
     }
-  });
+  }
 
-  document.addEventListener('mousedown', (e) => {
+  function onMouseDown(e) {
+    if (!isExtensionAlive()) {
+      teardownStaleInstance();
+      return;
+    }
     const path = e.composedPath ? e.composedPath() : [e.target];
     if (!path.includes(pillEl)) hidePill();
     if (!path.includes(popoverEl) && !e.target?.closest?.('.hd-indicator-menu')) {
       hidePopover();
     }
-  });
+  }
 
-  window.addEventListener('scroll', () => {
+  function onScroll() {
+    if (!isExtensionAlive()) {
+      teardownStaleInstance();
+      return;
+    }
     hidePill();
     hidePopover();
-  }, { passive: true });
+  }
+
+  document.addEventListener('mouseup', onMouseUp);
+  document.addEventListener('selectionchange', onSelectionChange);
+  document.addEventListener('keyup', onKeyUp);
+  document.addEventListener('mousedown', onMouseDown);
+  window.addEventListener('scroll', onScroll, { passive: true });
 
   // If text is already highlighted when the script is injected into an open tab, show the pill right away
   setTimeout(handleSelectionChange, 50);

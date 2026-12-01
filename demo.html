@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Interactive test playground for the Huh? Duh! Chrome extension featuring dense scientific, financial, legal, and verbose tutorial passages." />
+  <title>Huh? Duh! — Interactive Playground</title>
+  <style>
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      max-width: 740px;
+      margin: 40px auto;
+      padding: 0 22px 64px;
+      line-height: 1.75;
+      color: #1e293b;
+      background: #f8fafc;
+    }
+    header {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 18px;
+      margin-bottom: 28px;
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; color: #0f172a; }
+    .huh { color: #d97706; }
+    .duh { color: #4f46e5; }
+    .tip {
+      font-size: 13.5px;
+      color: #475569;
+      background: #e2e8f0;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-top: 12px;
+    }
+    h2 {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-size: 19px;
+      color: #0f172a;
+      margin-top: 30px;
+    }
+    .tag {
+      display: inline-block;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      vertical-align: middle;
+      margin-left: 8px;
+    }
+    .tag-huh { background: #fef3c7; color: #b45309; }
+    .tag-duh { background: #e0e7ff; color: #3730a3; }
+    p { margin: 14px 0; font-size: 17px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="huh">Huh?</span> <span class="duh">Duh!</span> Playground</h1>
+    <p style="margin:0; font-size:15px; color:#475569;">
+      Highlight any sentence or paragraph below, then click <strong>Huh?</strong> (simplify with context) or <strong>Duh!</strong> (concise expert summary).
+    </p>
+    <div class="tip">
+      <strong>Tip:</strong> If you open this file directly via <code>file://</code>, enable <em>“Allow access to file URLs”</em> in <code>chrome://extensions</code> → Huh? Duh! → Details.
+    </div>
+  </header>
+
+  <article>
+    <h2>1. Quantum Error Correction <span class="tag tag-huh">Great for “Huh?”</span></h2>
+    <p>
+      In fault-tolerant quantum architectures, logical qubits are encoded redundantly across an array of noisy physical qubits using surface codes so that syndrome measurements can detect bit-flip and phase-flip errors without collapsing the encoded superposition. Below the fault-tolerance threshold—typically around a 1% physical gate error rate—increasing the code distance suppresses the logical error rate exponentially, turning ephemeral coherence times into arbitrarily long computations.
+    </p>
+
+    <h2>2. Monetary Policy &amp; Yield Curve Inversion <span class="tag tag-huh">Great for “Huh?”</span></h2>
+    <p>
+      When a central bank conducts aggressive quantitative tightening alongside rapid policy-rate hikes, short-dated Treasury yields frequently rise above ten-year maturities, inverting the term structure of interest rates. Because commercial banks borrow at the short end of the curve to originate longer-duration loans, this compression of net interest margins tightens credit availability even before aggregate demand measurably contracts.
+    </p>
+
+    <h2>3. Software Indemnification Clause <span class="tag tag-huh">Great for “Huh?”</span></h2>
+    <p>
+      Notwithstanding anything to the contrary herein, Licensor’s aggregate cumulative liability arising out of or related to this Agreement, whether in contract, tort, or under any other theory of liability, shall not exceed the total fees actually paid by Licensee during the twelve (12) months immediately preceding the event giving rise to such claim, except for obligations arising under Section 9 (Intellectual Property Indemnification) or breaches of confidentiality.
+    </p>
+
+    <h2>4. Verbose Beginner Explanation of HTTP Caching <span class="tag tag-duh">Great for “Duh!”</span></h2>
+    <p>
+      Every time you type a website address into your web browser and press Enter, your computer sends a message across the internet to another computer called a server to ask for the files that make up that webpage, such as text, images, and stylesheets. Downloading all of those files over and over again every single time you visit the same page would be really slow and would waste a lot of internet bandwidth for both you and the website owner. To solve this problem, web browsers and servers use a clever technique called HTTP caching. Essentially, the server includes special instructions—like a <code>Cache-Control: max-age=3600</code> header or an <code>ETag</code> fingerprint—telling your browser that it is allowed to save a local copy of the file on your own device and reuse it for the next hour without asking for the full file again, or to send a quick check with <code>If-None-Match</code> so the server can simply reply <code>304 Not Modified</code> if nothing changed.
+    </p>
+  </article>
+</body>
+</html>

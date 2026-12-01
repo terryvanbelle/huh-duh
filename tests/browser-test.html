@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Huh? Duh! — Real-Browser Test Suite</title>
+</head>
+<body>
+  <article id="fixture-article">
+    <h1>Fault-Tolerant Quantum Computing</h1>
+    <h2>Surface Codes</h2>
+    <p id="p1">Introductory paragraph explaining logical qubits and physical qubits.</p>
+    <p id="p2">In fault-tolerant quantum architectures, <em id="target-em">syndrome measurements detect bit-flip errors</em> without collapsing superposition.</p>
+    <p id="p3">Below the threshold, logical errors decay exponentially.</p>
+    <textarea id="fixture-textarea">Editable text inside textarea</textarea>
+    <table><tr><td id="td1">Cell A</td><td id="td2">Cell B</td></tr></table>
+  </article>
+
+  <pre id="results">RUNNING</pre>
+
+  <script src="../src/content/context-extractor.js"></script>
+  <script src="../src/content/replacer.js"></script>
+  <script src="../src/content/builtin-ai.js"></script>
+
+  <script type="module">
+    import { DEFAULT_SETTINGS, MODES, PROVIDERS } from '../src/shared/constants.js';
+    import { buildRewritePrompts, sanitizeRewriteOutput } from '../src/shared/prompts.js';
+    import { formatPageContext, normalizePageText, smartTruncate } from '../src/shared/context.js';
+    import { generateRewrite, testProviderConnection } from '../src/background/providers.js';
+
+    const results = [];
+
+    async function runTest(name, fn) {
+      try {
+        await fn();
+        results.push(`PASS: ${name}`);
+      } catch (err) {
+        results.push(`FAIL: ${name} -> ${err?.stack || err?.message || err}`);
+      }
+    }
+
+    function assert(cond, msg = 'Assertion failed') {
+      if (!cond) throw new Error(msg);
+    }
+
+    function assertEqual(actual, expected, msg = '') {
+      if (actual !== expected) {
+        throw new Error(`${msg} Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+      }
+    }
+
+    function jsonResponse(body, status = 200) {
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        headers: { get: () => 'application/json' },
+        json: async () => body,
+        text: async () => JSON.stringify(body)
+      };
+    }
+
+    await runTest('prompts: Huh? ELI5 + accuracy + context', () => {
+      const { systemPrompt, userPrompt } = buildRewritePrompts({
+        mode: MODES.HUH,
+        selectedText: 'Syndrome measurements detect bit-flip errors.',
+        formattedContext: 'Title: Quantum Computing',
+        huhStyle: 'eli5'
+      });
+      assert(/explainlikeimfive/i.test(systemPrompt), 'missing ELI5 guidance');
+      assert(systemPrompt.includes('NON-NEGOTIABLE ACCURACY RULES'), 'missing accuracy rules');
+      assert(userPrompt.includes('Title: Quantum Computing'), 'missing context');
+    });
+
+    await runTest('prompts: Duh! expert mode + sanitization', () => {
+      const { systemPrompt } = buildRewritePrompts({
+        mode: MODES.DUH,
+        selectedText: 'Verbose explanation.',
+        formattedContext: '',
+        duhStyle: 'crisp'
+      });
+      assert(/ALREADY knows the background/i.test(systemPrompt));
+      assertEqual(
+        sanitizeRewriteOutput('Here is the simplified version:\n\n"Clean text."'),
+        'Clean text.'
+      );
+      assertEqual(
+        sanitizeRewriteOutput('"Inner" quotes "stay".'),
+        '"Inner" quotes "stay".'
+      );
+    });
+
+    await runTest('context: normalize, smartTruncate, formatPageContext', () => {
+      assertEqual(normalizePageText('  a   b\n\n\n\nc  '), 'a b\n\nc');
+      const truncated = smartTruncate('One two three four five six seven eight nine ten.', 24);
+      assert(truncated.endsWith('…'));
+      const formatted = formatPageContext(
+        {
+          title: 'Quantum Computing',
+          url: 'https://example.org/q',
+          headings: ['Intro', 'Surface Codes'],
+          surroundingText: 'Before TARGET after',
+          pageText: 'Intro text. '.repeat(100) + 'TARGET' + ' End text.'.repeat(100)
+        },
+        'TARGET',
+        1600
+      );
+      assert(formatted.includes('Surface Codes'));
+      assert(formatted.includes('TARGET'));
+      assert(formatted.length <= 2000);
+    });
+
+    await runTest('providers: Smart Free Auto -> Builtin AI first, then public fallback', async () => {
+      const r1 = await generateRewrite({
+        mode: MODES.HUH,
+        selectedText: 'Test text',
+        pageContext: { title: 'T', pageText: 'Body' },
+        settings: { ...DEFAULT_SETTINGS, provider: PROVIDERS.FREE_AUTO },
+        builtinRunner: async () => ({
+          text: 'Local Nano rewrite.',
+          providerId: PROVIDERS.CHROME_BUILTIN,
+          providerLabel: 'Chrome Built-in AI (Free)',
+          model: 'gemini-nano'
+        }),
+        fetchImpl: async () => { throw new Error('should not fetch'); }
+      });
+      assertEqual(r1.providerId, PROVIDERS.CHROME_BUILTIN);
+      assertEqual(r1.text, 'Local Nano rewrite.');
+
+      let calls = 0;
+      const r2 = await generateRewrite({
+        mode: MODES.DUH,
+        selectedText: 'Test text',
+        pageContext: { title: 'T', pageText: 'Body' },
+        settings: { ...DEFAULT_SETTINGS, provider: PROVIDERS.FREE_AUTO },
+        builtinRunner: async () => { throw new Error('unavailable'); },
+        fetchImpl: async () => {
+          calls++;
+          if (calls === 1) return jsonResponse({ error: { message: '429' } }, 429);
+          return jsonResponse({ choices: [{ message: { content: 'Fallback summary.' } }] });
+        }
+      });
+      assertEqual(calls, 2);
+      assertEqual(r2.providerId, PROVIDERS.PUBLIC_FREE);
+      assertEqual(r2.text, 'Fallback summary.');
+    });
+
+    await runTest('providers: Gemini, Anthropic, OpenAI, Custom Ollama routing', async () => {
+      const gem = await generateRewrite({
+        mode: MODES.HUH,
+        selectedText: 'Hello',
+        pageContext: {},
+        settings: {
+          ...DEFAULT_SETTINGS,
+          provider: PROVIDERS.GEMINI,
+          apiKeys: { ...DEFAULT_SETTINGS.apiKeys, [PROVIDERS.GEMINI]: 'k-gem' }
+        },
+        fetchImpl: async (url, init) => {
+          assert(url.includes(':generateContent'));
+          assertEqual(init.headers['x-goog-api-key'], 'k-gem');
+          return jsonResponse({ candidates: [{ content: { parts: [{ text: 'Gemini ok' }] } }] });
+        }
+      });
+      assertEqual(gem.text, 'Gemini ok');
+
+      const ant = await generateRewrite({
+        mode: MODES.DUH,
+        selectedText: 'Hello',
+        pageContext: {},
+        settings: {
+          ...DEFAULT_SETTINGS,
+          provider: PROVIDERS.ANTHROPIC,
+          apiKeys: { ...DEFAULT_SETTINGS.apiKeys, [PROVIDERS.ANTHROPIC]: 'k-ant' }
+        },
+        fetchImpl: async (_url, init) => {
+          assertEqual(init.headers['anthropic-dangerous-direct-browser-access'], 'true');
+          return jsonResponse({ content: [{ type: 'text', text: 'Claude ok' }] });
+        }
+      });
+      assertEqual(ant.text, 'Claude ok');
+
+      const ollama = await testProviderConnection(
+        {
+          ...DEFAULT_SETTINGS,
+          provider: PROVIDERS.CUSTOM,
+          customEndpointUrl: 'http://localhost:11434/v1/chat/completions'
+        },
+        {
+          fetchImpl: async () => jsonResponse({ choices: [{ message: { content: 'Ollama ok' } }] })
+        }
+      );
+      assertEqual(ollama.ok, true);
+      assertEqual(ollama.sample, 'Ollama ok');
+    });
+
+    await runTest('real DOM: context-extractor extracts title, headings, surrounding & pageText', () => {
+      const em = document.getElementById('target-em');
+      const range = document.createRange();
+      range.selectNode(em);
+      const ctx = window.__HUH_DUH__.contextExtractor.extractPageContext(range, document);
+      assertEqual(ctx.title, 'Huh? Duh! — Real-Browser Test Suite');
+      assert(ctx.headings.includes('Surface Codes'), 'missing heading');
+      assert(ctx.surroundingText.includes('Introductory paragraph'), 'missing surrounding before');
+      assert(ctx.surroundingText.includes('Below the threshold'), 'missing surrounding after');
+      assert(ctx.pageText.includes('fault-tolerant quantum architectures'), 'missing pageText');
+    });
+
+    await runTest('real DOM: replacer in-place replace, toggle original<->rewrite, and lossless restore', () => {
+      const replacer = window.__HUH_DUH__.createReplacer(document);
+      const em = document.getElementById('target-em');
+      const p2 = document.getElementById('p2');
+      const originalHtml = p2.innerHTML;
+
+      const range = document.createRange();
+      range.selectNode(em);
+
+      const pending = replacer.createPendingReplacement(range, 'huh', em.textContent);
+      assertEqual(pending.ok, true);
+      assertEqual(pending.entry.wrapper.dataset.hdState, 'loading');
+
+      replacer.applyRewrite(pending.id, 'special error checks spot glitches', {
+        providerLabel: 'Chrome Built-in AI (Free)',
+        model: 'gemini-nano'
+      });
+
+      assertEqual(pending.entry.wrapper.dataset.hdState, 'rewritten');
+      assertEqual(pending.entry.textSlot.textContent, 'special error checks spot glitches');
+      assertEqual(pending.entry.toggleBtn.textContent, 'Huh?');
+
+      // Toggle to original
+      pending.entry.toggleBtn.click();
+      assertEqual(pending.entry.wrapper.dataset.hdState, 'original');
+      assert(pending.entry.textSlot.querySelector('em') !== null, 'original <em> preserved');
+      assertEqual(pending.entry.toggleBtn.textContent, 'Original');
+
+      // Toggle back to rewrite
+      pending.entry.toggleBtn.click();
+      assertEqual(pending.entry.wrapper.dataset.hdState, 'rewritten');
+
+      // Restore all completely restores exact original DOM
+      assertEqual(replacer.restoreAll(), 1);
+      assertEqual(p2.innerHTML, originalHtml);
+    });
+
+    await runTest('real DOM: replacer safely declines cross-table-cell selection', () => {
+      const replacer = window.__HUH_DUH__.createReplacer(document);
+      const range = document.createRange();
+      range.setStart(document.getElementById('td1').firstChild, 0);
+      range.setEnd(document.getElementById('td2').firstChild, 4);
+      const check = replacer.canReplaceInPlace(range);
+      assertEqual(check.replaceable, false);
+      assertEqual(check.reason, 'cross-table-cell');
+    });
+
+    const failed = results.filter((r) => r.startsWith('FAIL:'));
+    document.getElementById('results').textContent =
+      `SUMMARY: ${results.length - failed.length}/${results.length} PASSED\n` + results.join('\n');
+    document.title = failed.length === 0 ? 'ALL_PASSED' : 'TESTS_FAILED';
+  </script>
+</body>
+</html>

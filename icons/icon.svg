@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="6" y="6" width="116" height="116" rx="28" ry="28"/>
+    </clipPath>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="indigo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <polygon points="0,0 74,0 54,128 0,128" fill="url(#amber)"/>
+    <polygon points="74,0 128,0 128,128 54,128" fill="url(#indigo)"/>
+    <line x1="74" y1="0" x2="54" y2="128" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3"/>
+  </g>
+  <rect x="6" y="6" width="116" height="116" rx="28" ry="28" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="3"/>
+  <text x="36" y="84" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-weight="900" font-size="60" fill="#FFFFFF">?</text>
+  <text x="94" y="84" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-weight="900" font-size="60" fill="#FFFFFF">!</text>
+</svg>

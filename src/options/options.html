@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Huh? Duh! — Settings</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <div class="hero-left">
+        <img src="../../icons/icon48.png" alt="Huh? Duh!" width="44" height="44" class="hero-icon" />
+        <div>
+          <h1><span class="huh-accent">Huh?</span> <span class="duh-accent">Duh!</span> Settings</h1>
+          <p class="subtitle">
+            Free public &amp; on-device AI by default — or plug in your own API key for frontier models.
+          </p>
+        </div>
+      </div>
+      <div id="save-toast" class="save-toast" aria-live="polite">Saved</div>
+    </header>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>1. AI Model &amp; Provider</h2>
+        <span id="nano-status-chip" class="chip neutral">Checking Chrome Built-in AI…</span>
+      </div>
+
+      <div class="group-title">Free — No Subscription Required</div>
+      <div id="free-providers" class="provider-grid"></div>
+
+      <div class="group-title">Better / Frontier Models &amp; Local Servers (BYOK)</div>
+      <div id="byok-providers" class="provider-grid"></div>
+
+      <div id="provider-config" class="config-box" hidden>
+        <div class="config-header">
+          <strong id="config-title">Provider Configuration</strong>
+          <a id="config-key-link" href="#" target="_blank" rel="noopener noreferrer" class="ext-link" hidden>
+            Get API key ↗
+          </a>
+        </div>
+
+        <div id="endpoint-field" class="field" hidden>
+          <label for="custom-endpoint">OpenAI-Compatible Chat Completions URL</label>
+          <input
+            type="url"
+            id="custom-endpoint"
+            placeholder="http://localhost:11434/v1/chat/completions"
+          />
+          <small class="hint">
+            Works with local Ollama (<code>http://localhost:11434/v1/chat/completions</code>), LM Studio, or vLLM.
+          </small>
+        </div>
+
+        <div id="apikey-field" class="field" hidden>
+          <label for="api-key">API Key</label>
+          <div class="secret-row">
+            <input type="password" id="api-key" placeholder="Paste your API key" autocomplete="off" />
+            <button type="button" id="toggle-key-vis" class="ghost-btn">Show</button>
+          </div>
+          <small class="hint">Stored locally in your browser via <code>chrome.storage.local</code>. Never shared with third parties.</small>
+        </div>
+
+        <div id="model-field" class="field" hidden>
+          <label for="model-name">Model ID</label>
+          <input type="text" id="model-name" placeholder="e.g. gemini-2.5-flash" />
+          <div id="model-suggestions" class="chip-row"></div>
+        </div>
+      </div>
+
+      <div id="nano-download-banner" class="banner" hidden>
+        <div>
+          <strong>Chrome Built-in AI (Gemini Nano) is downloadable!</strong>
+          <p>Download once to run Huh? Duh! privately and instantly on your device with zero API keys.</p>
+        </div>
+        <button type="button" id="btn-download-nano" class="primary-btn">Download Gemini Nano</button>
+      </div>
+
+      <div class="test-bar">
+        <button type="button" id="btn-test" class="primary-btn">Test Active Provider</button>
+        <div id="test-result" class="test-result muted">Run a quick check to verify your active model.</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>2. Rewriting Style &amp; Page Context</h2>
+
+      <div class="style-grid">
+        <div class="field">
+          <label for="huh-style"><span class="huh-accent">Huh?</span> Simplification Style (ELI5-inspired)</label>
+          <select id="huh-style">
+            <option value="eli5">ELI5 Classic — warm, clear explanation + background</option>
+            <option value="plain">Plain Everyday English — unpack jargon cleanly</option>
+            <option value="analogy">Everyday Analogy — plain language + concrete analogy</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="duh-style"><span class="duh-accent">Duh!</span> Expert Summary Style</label>
+          <select id="duh-style">
+            <option value="crisp">Crisp Expert Prose — tight, high-signal sentences</option>
+            <option value="bullets">Ultra-Concise Bullets — key facts &amp; caveats only</option>
+            <option value="headline">Single-Sentence Takeaway — maximum density</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="check-list">
+        <label class="check-item">
+          <input type="checkbox" id="opt-full-context" checked />
+          <div>
+            <strong>Include full page as context</strong>
+            <p>Sends the page title, headings, surrounding paragraphs, and article text so pronouns and domain jargon stay accurate.</p>
+          </div>
+        </label>
+
+        <label class="check-item">
+          <input type="checkbox" id="opt-floating-pill" checked />
+          <div>
+            <strong>Show floating Huh? / Duh! pill on text selection</strong>
+            <p>Even if turned off, you can always use the right-click context menu or shortcuts (<code>Alt+Shift+H</code> / <code>Alt+Shift+D</code>).</p>
+          </div>
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

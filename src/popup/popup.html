@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Huh? Duh!</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="../../icons/icon32.png" alt="" class="logo" width="26" height="26" />
+        <div>
+          <h1 class="title"><span class="huh-accent">Huh?</span> <span class="duh-accent">Duh!</span></h1>
+          <p class="subtitle">In-place ELI5 &amp; expert rewrites</p>
+        </div>
+      </div>
+      <button id="open-options-icon" class="icon-btn" title="Settings" aria-label="Open Settings">⚙</button>
+    </header>
+
+    <section class="card">
+      <div class="section-label">Active Selection</div>
+      <p id="selection-preview" class="selection-preview muted">
+        Highlight text on any page to see the floating pill, or trigger here.
+      </p>
+      <div class="action-row">
+        <button id="btn-huh" class="action-btn huh" disabled>
+          <span class="btn-main">Huh?</span>
+          <span class="btn-sub">Simplify + context</span>
+        </button>
+        <button id="btn-duh" class="action-btn duh" disabled>
+          <span class="btn-main">Duh!</span>
+          <span class="btn-sub">Concise summary</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card" id="replacements-card" hidden>
+      <div class="row-between">
+        <div>
+          <div class="section-label">On This Page</div>
+          <div id="replacements-count" class="stat-text">0 passages rewritten</div>
+        </div>
+        <button id="btn-restore-all" class="secondary-btn">Restore all</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row-between">
+        <div>
+          <div class="section-label">AI Backend</div>
+          <div id="provider-name" class="provider-name">Smart Free Auto</div>
+          <div id="provider-model" class="provider-model muted">Free · No API key</div>
+        </div>
+        <span id="nano-badge" class="status-pill neutral">Checking AI…</span>
+      </div>
+      <button id="btn-download-nano" class="download-btn" hidden>
+        Download Chrome Built-in AI (Free)
+      </button>
+    </section>
+
+    <section class="toggles">
+      <label class="toggle-row">
+        <span>Show floating pill on highlight</span>
+        <input type="checkbox" id="toggle-pill" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Use full page as context</span>
+        <input type="checkbox" id="toggle-context" checked />
+      </label>
+    </section>
+
+    <footer class="footer">
+      <span class="shortcuts muted">Alt+Shift+H · Alt+Shift+D</span>
+      <button id="open-options" class="link-btn">Model &amp; Prompt Settings →</button>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

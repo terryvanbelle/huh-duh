@@ -1,0 +1,10 @@
+{
+  "name": "huh-duh-chrome-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Huh? Duh! Chrome Extension — in-place ELI5 and concise expert rewrites",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

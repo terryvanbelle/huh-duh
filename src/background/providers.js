@@ -360,7 +360,7 @@ export async function generateRewrite({
           fetchImpl,
           ...prompts,
           endpoints: publicEndpoints,
-          timeoutMs: Math.min(timeoutMs, 22000)
+          timeoutMs: Math.min(timeoutMs, 14000)
         });
       } catch (publicErr) {
         const prefix = builtinError

@@ -191,11 +191,25 @@
       }
 
       const id = `hd-${Date.now().toString(36)}-${++idCounter}`;
-      const originalFragment = range.extractContents();
+      let originalFragment;
+      try {
+        originalFragment = range.extractContents();
+      } catch {
+        return { ok: false, reason: 'extract-failed' };
+      }
+
       const isBlock = containsBlockElement(originalFragment);
 
-      const wrapper = doc.createElement(isBlock ? 'div' : 'span');
-      wrapper.className = `hd-replaced hd-loading${isBlock ? ' hd-replaced-block' : ''}`;
+      // Avoid inserting a <div> directly inside an inline-only element like <p> or <a>
+      const ancestorEl =
+        range.commonAncestorContainer?.nodeType === 1
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer?.parentElement;
+      const useBlockWrapper =
+        isBlock && ancestorEl && !['P', 'A', 'SPAN', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(ancestorEl.tagName);
+
+      const wrapper = doc.createElement(useBlockWrapper ? 'div' : 'span');
+      wrapper.className = `hd-replaced hd-loading${useBlockWrapper ? ' hd-replaced-block' : ''}`;
       wrapper.dataset.hdId = id;
       wrapper.dataset.hdMode = mode;
       wrapper.dataset.hdState = 'loading';
@@ -213,7 +227,7 @@
       const toggleBtn = doc.createElement('button');
       toggleBtn.type = 'button';
       toggleBtn.className = 'hd-indicator hd-indicator-loading';
-      toggleBtn.textContent = mode === 'huh' ? 'Huh? …' : 'Duh! …';
+      toggleBtn.textContent = mode === 'huh' ? 'Huh? thinking…' : 'Duh! distilling…';
       toggleBtn.title = 'Rewriting… click × to cancel';
 
       const cancelBtn = doc.createElement('button');
@@ -229,13 +243,23 @@
       wrapper.appendChild(textSlot);
       wrapper.appendChild(indicatorGroup);
 
-      range.insertNode(wrapper);
+      try {
+        range.insertNode(wrapper);
+      } catch {
+        // Put original nodes back if insertNode failed
+        try {
+          range.insertNode(originalFragment);
+        } catch {
+          // ignore
+        }
+        return { ok: false, reason: 'insert-failed' };
+      }
 
       const entry = {
         id,
         mode,
         state: 'loading',
-        isBlock,
+        isBlock: useBlockWrapper,
         originalText: String(originalText || '').trim(),
         rewrittenText: '',
         meta: null,

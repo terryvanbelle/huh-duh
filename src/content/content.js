@@ -14,6 +14,7 @@
   };
 
   let savedSelection = null; // { range, text, rect, editableEl }
+  let isPillPressed = false;
   let activeMenuEntry = null;
   let toastTimer = null;
 
@@ -634,6 +635,7 @@
       teardownStaleInstance();
       return;
     }
+    if (isPillPressed) return;
     clearTimeout(selectionDebounceTimer);
     selectionDebounceTimer = setTimeout(handleSelectionChange, 150);
   }
@@ -748,7 +750,11 @@
             systemPrompt: promptRes.prompts.systemPrompt,
             userPrompt: promptRes.prompts.userPrompt,
             prestartedSessionPromise: prestartedBuiltin,
-            onDownloadProgress: (pct) => onProgress?.(`Downloading AI ${pct}%`),
+            onDownloadProgress: (pct) => {
+              if (pct > 0 && pct < 100) {
+                onProgress?.(`Downloading AI ${pct}%`);
+              }
+            },
             onThinking: () => onProgress?.(mode === 'huh' ? 'Huh? thinking…' : 'Duh! distilling…'),
             onPartialText
           });
@@ -763,9 +769,51 @@
             model: localRes.model
           };
         } catch (localErr) {
+          // If Gemini Nano ran out of context tokens, retry once locally with compact surrounding context
+          const isQuota =
+            localErr?.name === 'QuotaExceededError' ||
+            /quota|too large|token|context/i.test(localErr?.message || '');
+          if (isQuota && pageContext?.pageText) {
+            try {
+              const compactPromptRes = await sendRuntimeMessage({
+                type: 'BUILD_LOCAL_PROMPTS',
+                mode,
+                selectedText,
+                pageContext: {
+                  title: pageContext.title,
+                  surroundingText: (pageContext.surroundingText || '').slice(0, 900),
+                  pageText: ''
+                }
+              });
+              if (compactPromptRes?.ok) {
+                const retryRes = await ns.builtinAI.runWithPrompts({
+                  systemPrompt: compactPromptRes.prompts.systemPrompt,
+                  userPrompt: compactPromptRes.prompts.userPrompt,
+                  onThinking: () =>
+                    onProgress?.(mode === 'huh' ? 'Huh? thinking…' : 'Duh! distilling…'),
+                  onPartialText
+                });
+                const cleanRetry = await sendRuntimeMessage({
+                  type: 'SANITIZE_OUTPUT',
+                  rawText: retryRes.text
+                });
+                return {
+                  text: cleanRetry?.ok && cleanRetry.text ? cleanRetry.text : retryRes.text,
+                  providerId: retryRes.providerId,
+                  providerLabel: retryRes.providerLabel,
+                  model: retryRes.model
+                };
+              }
+            } catch (retryErr) {
+              console.warn('[Huh? Duh!] Compact Built-in AI retry failed:', retryErr);
+            }
+          }
+
+          console.warn('[Huh? Duh!] Built-in AI failed, checking fallback:', localErr);
           if (currentSettings.provider === 'chrome-builtin') {
             throw localErr;
           }
+          onProgress?.(mode === 'huh' ? 'Huh? via cloud…' : 'Duh! via cloud…');
           // In free-auto mode, seamlessly fall through to background public free chain
         }
       } else if (currentSettings.provider === 'chrome-builtin') {
@@ -790,20 +838,7 @@
   }
 
   async function runRewriteForSelection(mode, fromUserClick = false) {
-    // Capture gesture-bound Chrome Built-in AI session BEFORE any async awaits if applicable
-    let prestartedBuiltin = null;
-    if (
-      fromUserClick &&
-      (settings.provider === 'free-auto' || settings.provider === 'chrome-builtin') &&
-      ns.builtinAI
-    ) {
-      prestartedBuiltin = ns.builtinAI.startSessionOnGesture({
-        onDownloadProgress: (pct) => {
-          showToast(`Downloading Chrome Built-in AI (${pct}%)…`, { duration: 3000 });
-        }
-      });
-    }
-
+    // Capture selection synchronously FIRST before starting any AI session or hiding the pill
     const selection = savedSelection || captureCurrentSelection();
     hidePill();
     hidePopover();
@@ -815,7 +850,33 @@
       return;
     }
 
-    const pageContext = ns.contextExtractor.extractPageContext(selection.range, document);
+    // Capture gesture-bound Chrome Built-in AI session BEFORE any async awaits (only if downloadable)
+    let pendingId = null;
+    let prestartedBuiltin = null;
+    if (
+      fromUserClick &&
+      (settings.provider === 'free-auto' || settings.provider === 'chrome-builtin') &&
+      ns.builtinAI
+    ) {
+      prestartedBuiltin = ns.builtinAI.startSessionOnGesture({
+        onDownloadProgress: (pct) => {
+          if (pct > 0 && pct < 100) {
+            if (pendingId) {
+              replacer.setLoadingProgress(pendingId, `Downloading AI ${pct}%`);
+            } else {
+              showToast(`Downloading Chrome Built-in AI (${pct}%)…`, { duration: 3000 });
+            }
+          }
+        }
+      });
+    }
+
+    let pageContext = { title: document.title || '', pageText: '' };
+    try {
+      pageContext = ns.contextExtractor.extractPageContext(selection.range, document);
+    } catch (ctxErr) {
+      console.warn('[Huh? Duh!] Context extraction fallback:', ctxErr);
+    }
 
     // Clear visual highlight so replaced text looks crisp immediately
     try {
@@ -824,14 +885,17 @@
       // ignore
     }
 
-    // Attempt in-place DOM replacement first
-    let pendingId = null;
+    // Attempt in-place DOM replacement first (guarded so DOM edge cases cleanly use fallback card)
     if (selection.range) {
-      const pending = replacer.createPendingReplacement(selection.range, mode, selection.text, {
-        onOpenMenu: (entry, anchorBtn) => showPopoverForEntry(entry, anchorBtn)
-      });
-      if (pending.ok) {
-        pendingId = pending.id;
+      try {
+        const pending = replacer.createPendingReplacement(selection.range, mode, selection.text, {
+          onOpenMenu: (entry, anchorBtn) => showPopoverForEntry(entry, anchorBtn)
+        });
+        if (pending.ok) {
+          pendingId = pending.id;
+        }
+      } catch (domErr) {
+        console.warn('[Huh? Duh!] In-place replacement fallback:', domErr);
       }
     }
 
@@ -938,18 +1002,28 @@
   }
 
   // --- Wire Floating Pill & Popover Buttons ---
-  btnHuh.addEventListener('mousedown', (e) => e.preventDefault());
-  btnDuh.addEventListener('mousedown', (e) => e.preventDefault());
+  function onPillBtnMouseDown(e) {
+    e.preventDefault();
+    isPillPressed = true;
+    clearTimeout(selectionDebounceTimer);
+    window.addEventListener('mouseup', () => {
+      isPillPressed = false;
+    }, { once: true });
+  }
+  btnHuh.addEventListener('mousedown', onPillBtnMouseDown);
+  btnDuh.addEventListener('mousedown', onPillBtnMouseDown);
 
   btnHuh.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    isPillPressed = false;
     runRewriteForSelection('huh', true);
   });
 
   btnDuh.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    isPillPressed = false;
     runRewriteForSelection('duh', true);
   });
 

@@ -80,7 +80,7 @@
             ? Math.round((e.loaded / e.total) * 100)
             : Math.round((e.loaded || 0) * 100);
           const clamped = Math.max(0, Math.min(100, pct));
-          if (clamped < 100) {
+          if (clamped > 0 && clamped < 100) {
             onDownloadProgress?.(clamped);
           }
         });
@@ -131,9 +131,9 @@
                 ? Math.round((e.loaded / e.total) * 100)
                 : Math.round((e.loaded || 0) * 100);
               const clamped = Math.max(0, Math.min(100, pct));
-              if (clamped < 100) {
+              if (clamped > 0 && clamped < 100) {
                 onDownloadProgress?.(clamped);
-              } else {
+              } else if (clamped >= 100) {
                 onThinking?.();
               }
             });

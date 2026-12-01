@@ -3,16 +3,34 @@
 
   const ns = (global.__HUH_DUH__ = global.__HUH_DUH__ || {});
 
+  const LANGUAGE_MODEL_IO = {
+    expectedInputs: [{ type: 'text', languages: ['en'] }],
+    expectedOutputs: [{ type: 'text', languages: ['en'] }]
+  };
+
   let cachedStatus = null; // 'available' | 'readily' | 'downloadable' | 'downloading' | 'unavailable'
 
   function getApi() {
-    if (typeof global.LanguageModel !== 'undefined' && global.LanguageModel) {
-      return global.LanguageModel;
+    return typeof global.LanguageModel !== 'undefined' && global.LanguageModel
+      ? global.LanguageModel
+      : null;
+  }
+
+  async function getSamplingOptions(api) {
+    if (typeof api?.params !== 'function') return {};
+    try {
+      const params = await api.params();
+      const opts = {};
+      if (typeof params?.maxTemperature === 'number') {
+        opts.temperature = Math.min(0.4, params.maxTemperature);
+      }
+      if (typeof params?.defaultTopK === 'number' && typeof params?.maxTopK === 'number') {
+        opts.topK = Math.min(params.defaultTopK, params.maxTopK);
+      }
+      return opts;
+    } catch {
+      return {};
     }
-    if (global.ai && global.ai.languageModel) {
-      return global.ai.languageModel;
-    }
-    return null;
   }
 
   async function checkAvailability() {
@@ -22,7 +40,7 @@
       return { supported: false, status: 'unavailable' };
     }
     try {
-      const status = await api.availability();
+      const status = await api.availability(LANGUAGE_MODEL_IO);
       const normalized = status === 'no' ? 'unavailable' : status;
       cachedStatus = normalized;
       return {
@@ -54,6 +72,7 @@
     }
 
     const sessionPromise = api.create({
+      ...LANGUAGE_MODEL_IO,
       monitor(m) {
         if (!m || typeof m.addEventListener !== 'function') return;
         m.addEventListener('downloadprogress', (e) => {
@@ -100,8 +119,10 @@
         session = await prestartedSessionPromise;
         promptInput = `${systemPrompt}\n\n${userPrompt}`;
       } else {
+        const sampling = await getSamplingOptions(api);
         session = await api.create({
-          systemPrompt,
+          ...LANGUAGE_MODEL_IO,
+          ...sampling,
           initialPrompts: [{ role: 'system', content: systemPrompt }],
           monitor(m) {
             if (!isActuallyDownloading || !m || typeof m.addEventListener !== 'function') return;

@@ -45,6 +45,11 @@
         text-align: left;
       }
       * { box-sizing: border-box; }
+      [popover] {
+        margin: 0;
+        inset: auto;
+        overflow: visible;
+      }
 
       .hd-pill {
         position: fixed;
@@ -60,7 +65,8 @@
         transform-origin: center bottom;
         animation: hd-pop 120ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
       }
-      .hd-pill.visible { display: inline-flex; }
+      .hd-pill.visible,
+      .hd-pill:popover-open { display: inline-flex; }
 
       @keyframes hd-pop {
         from { opacity: 0; transform: translateY(4px) scale(0.95); }
@@ -109,7 +115,8 @@
         box-shadow: 0 14px 36px rgba(2, 6, 23, 0.42);
         animation: hd-pop 110ms ease-out;
       }
-      .hd-popover.visible { display: flex; }
+      .hd-popover.visible,
+      .hd-popover:popover-open { display: flex; }
 
       .hd-popover-item {
         appearance: none;
@@ -159,7 +166,8 @@
         overflow: hidden;
         animation: hd-pop 140ms ease-out;
       }
-      .hd-card.visible { display: flex; }
+      .hd-card.visible,
+      .hd-card:popover-open { display: flex; }
 
       .hd-card-header {
         display: flex;
@@ -262,7 +270,8 @@
         line-height: 1.4;
         animation: hd-pop 140ms ease-out;
       }
-      .hd-toast.visible { display: flex; }
+      .hd-toast.visible,
+      .hd-toast:popover-open { display: flex; }
       .hd-toast.error { border-color: rgba(248, 113, 113, 0.55); }
       .hd-toast-msg { flex: 1; }
       .hd-toast-action {
@@ -281,12 +290,12 @@
       .hd-toast-action:hover { filter: brightness(1.1); }
     </style>
 
-    <div class="hd-pill" id="hd-pill" role="toolbar" aria-label="Huh? Duh! actions">
+    <div class="hd-pill" id="hd-pill" popover="manual" role="toolbar" aria-label="Huh? Duh! actions">
       <button type="button" class="hd-pill-btn hd-btn-huh" id="hd-btn-huh" title="Rewrite simply with helpful background (ELI5)">Huh?</button>
       <button type="button" class="hd-pill-btn hd-btn-duh" id="hd-btn-duh" title="Summarize concisely assuming you know the background">Duh!</button>
     </div>
 
-    <div class="hd-popover" id="hd-popover" role="menu">
+    <div class="hd-popover" id="hd-popover" popover="auto" role="menu">
       <button type="button" class="hd-popover-item" id="hd-pop-toggle"></button>
       <button type="button" class="hd-popover-item" id="hd-pop-switch"></button>
       <button type="button" class="hd-popover-item" id="hd-pop-copy">Copy rewrite</button>
@@ -295,7 +304,7 @@
       <div class="hd-popover-meta" id="hd-pop-meta"></div>
     </div>
 
-    <div class="hd-card" id="hd-card" role="dialog" aria-label="Huh? Duh! rewrite">
+    <div class="hd-card" id="hd-card" popover="manual" role="dialog" aria-label="Huh? Duh! rewrite">
       <div class="hd-card-header">
         <div class="hd-card-title">
           <span class="hd-card-badge" id="hd-card-badge">Huh?</span>
@@ -312,7 +321,7 @@
       </div>
     </div>
 
-    <div class="hd-toast" id="hd-toast" role="status">
+    <div class="hd-toast" id="hd-toast" popover="manual" role="status" aria-live="polite">
       <span class="hd-toast-msg" id="hd-toast-msg"></span>
       <button type="button" class="hd-toast-action" id="hd-toast-action" style="display:none"></button>
     </div>
@@ -366,6 +375,40 @@
     });
   }
 
+  // --- Top-Layer Popover Helpers (native Popover API with graceful fallback) ---
+  function openTopLayer(el) {
+    el.classList.add('visible');
+    if (typeof el.showPopover === 'function') {
+      try {
+        if (!el.matches(':popover-open')) {
+          el.showPopover();
+        }
+      } catch {
+        // Fallback to .visible fixed positioning
+      }
+    }
+  }
+
+  function closeTopLayer(el) {
+    el.classList.remove('visible');
+    if (typeof el.hidePopover === 'function') {
+      try {
+        if (el.matches(':popover-open')) {
+          el.hidePopover();
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  popoverEl.addEventListener('toggle', (e) => {
+    if (e.newState === 'closed') {
+      popoverEl.classList.remove('visible');
+      activeMenuEntry = null;
+    }
+  });
+
   // --- Toast Helpers ---
   function showToast(message, { isError = false, actionLabel = null, onAction = null, duration = 4500 } = {}) {
     mountHost();
@@ -383,12 +426,12 @@
       toastAction.style.display = 'none';
       toastAction.onclick = null;
     }
-    toastEl.classList.add('visible');
+    openTopLayer(toastEl);
     toastTimer = setTimeout(hideToast, duration);
   }
 
   function hideToast() {
-    toastEl.classList.remove('visible');
+    closeTopLayer(toastEl);
   }
 
   // --- Positioning Helpers ---
@@ -405,7 +448,7 @@
   function showPillForRect(rect) {
     if (!rect || (rect.width === 0 && rect.height === 0)) return;
     mountHost();
-    pillEl.classList.add('visible');
+    openTopLayer(pillEl);
     const pillRect = pillEl.getBoundingClientRect();
     const preferredLeft = rect.left + rect.width / 2 - pillRect.width / 2;
     const aboveTop = rect.top - pillRect.height - 10;
@@ -416,11 +459,11 @@
   }
 
   function hidePill() {
-    pillEl.classList.remove('visible');
+    closeTopLayer(pillEl);
   }
 
   function hidePopover() {
-    popoverEl.classList.remove('visible');
+    closeTopLayer(popoverEl);
     activeMenuEntry = null;
   }
 
@@ -436,7 +479,7 @@
       ? `${entry.meta.providerLabel || 'AI'} · ${entry.meta.model || ''}`.replace(/\s*·\s*$/, '')
       : '';
 
-    popoverEl.classList.add('visible');
+    openTopLayer(popoverEl);
     const anchorRect = anchorBtn.getBoundingClientRect();
     const popRect = popoverEl.getBoundingClientRect();
     const preferredLeft = anchorRect.left - popRect.width + anchorRect.width;
@@ -459,7 +502,7 @@
     cardModel.textContent = modelInfo || '';
     cardCopy.onclick = () => copyToClipboard(cardBody.textContent || text);
 
-    cardEl.classList.add('visible');
+    openTopLayer(cardEl);
     const cardRect = cardEl.getBoundingClientRect();
     const baseLeft = rect ? rect.left : (window.innerWidth - cardRect.width) / 2;
     const baseTop = rect ? rect.bottom + 12 : 60;
@@ -469,7 +512,7 @@
   }
 
   function hideFallbackCard() {
-    cardEl.classList.remove('visible');
+    closeTopLayer(cardEl);
   }
 
   cardClose.addEventListener('click', hideFallbackCard);

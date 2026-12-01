@@ -202,6 +202,8 @@
 
       const textSlot = doc.createElement('span');
       textSlot.className = 'hd-replaced-text';
+      textSlot.setAttribute('aria-live', 'polite');
+      textSlot.setAttribute('aria-busy', 'true');
       textSlot.appendChild(cloneFragmentNodes(originalFragment));
 
       const indicatorGroup = doc.createElement('span');
@@ -306,6 +308,7 @@
       entry.wrapper.dataset.hdState = 'rewritten';
 
       renderRewrittenContent(entry.textSlot, entry.rewrittenText, entry.isBlock, doc);
+      entry.textSlot.setAttribute('aria-busy', 'false');
 
       const label = entry.mode === 'huh' ? 'Huh?' : 'Duh!';
       entry.toggleBtn.className = `hd-indicator hd-indicator-${entry.mode}`;
@@ -328,6 +331,7 @@
       entry.wrapper.dataset.hdMode = nextMode;
       entry.wrapper.dataset.hdState = 'loading';
       entry.wrapper.classList.add('hd-loading');
+      entry.textSlot.setAttribute('aria-busy', 'true');
       entry.toggleBtn.className = 'hd-indicator hd-indicator-loading';
       entry.toggleBtn.textContent = nextMode === 'huh' ? 'Huh? …' : 'Duh! …';
       entry.menuBtn.textContent = '×';

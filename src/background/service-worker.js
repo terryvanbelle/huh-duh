@@ -17,10 +17,6 @@ const CONTENT_JS_FILES = [
   'src/content/content.js'
 ];
 
-function isInjectableUrl(url) {
-  return typeof url === 'string' && /^(https?|file):\/\//i.test(url);
-}
-
 async function injectContentScript(tabId) {
   if (!tabId || !chrome.scripting) return false;
   try {
@@ -41,12 +37,11 @@ async function injectContentScript(tabId) {
 async function injectIntoExistingTabs() {
   if (!chrome.tabs?.query || !chrome.scripting) return;
   try {
-    const tabs = await chrome.tabs.query({});
-    for (const tab of tabs) {
-      if (tab.id && isInjectableUrl(tab.url)) {
-        injectContentScript(tab.id);
-      }
-    }
+    // Avoid reading tab.url (requires "tabs" permission); chrome.scripting enforces granted origins
+    const tabs = await chrome.tabs.query({ discarded: false });
+    await Promise.allSettled(
+      tabs.filter((tab) => Boolean(tab.id)).map((tab) => injectContentScript(tab.id))
+    );
   } catch {
     // ignore
   }
@@ -122,15 +117,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message !== 'object') return false;
 
   if (message.type === 'GET_SETTINGS') {
-    getSettings()
-      .then((settings) => sendResponse({ ok: true, settings }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    (async () => {
+      try {
+        const settings = await getSettings();
+        sendResponse({ ok: true, settings });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'Could not load settings.' });
+      }
+    })();
     return true;
   }
 
   if (message.type === 'BUILD_LOCAL_PROMPTS') {
-    getSettings()
-      .then((settings) => {
+    (async () => {
+      try {
+        const settings = await getSettings();
         const budget = getContextBudgetForProvider(PROVIDERS.CHROME_BUILTIN);
         const formattedContext =
           settings.includeFullPageContext !== false
@@ -144,8 +145,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           duhStyle: settings.duhStyle
         });
         sendResponse({ ok: true, prompts, settings });
-      })
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'Could not build prompts.' });
+      }
+    })();
     return true;
   }
 

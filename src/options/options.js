@@ -126,8 +126,13 @@ function renderProviderConfig() {
   }
 }
 
+const LANGUAGE_MODEL_IO = {
+  expectedInputs: [{ type: 'text', languages: ['en'] }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }]
+};
+
 async function checkNano() {
-  const api = globalThis.LanguageModel || globalThis.ai?.languageModel;
+  const api = globalThis.LanguageModel;
   if (!api || typeof api.availability !== 'function') {
     nanoStatusChip.textContent = 'Chrome Built-in AI: Not detected';
     nanoStatusChip.className = 'chip neutral';
@@ -135,7 +140,7 @@ async function checkNano() {
     return;
   }
   try {
-    const raw = await api.availability();
+    const raw = await api.availability(LANGUAGE_MODEL_IO);
     const status = raw === 'no' ? 'unavailable' : raw;
     if (status === 'available' || status === 'readily') {
       nanoStatusChip.textContent = 'Chrome Built-in AI: Ready (Gemini Nano)';
@@ -200,12 +205,13 @@ optFloatingPill.addEventListener('change', async () => {
 });
 
 btnDownloadNano.addEventListener('click', async () => {
-  const api = globalThis.LanguageModel || globalThis.ai?.languageModel;
+  const api = globalThis.LanguageModel;
   if (!api || typeof api.create !== 'function') return;
   btnDownloadNano.disabled = true;
   btnDownloadNano.textContent = 'Starting download…';
   try {
     const session = await api.create({
+      ...LANGUAGE_MODEL_IO,
       monitor(m) {
         m.addEventListener('downloadprogress', (e) => {
           const pct = e.total
@@ -226,14 +232,20 @@ btnDownloadNano.addEventListener('click', async () => {
 });
 
 btnTest.addEventListener('click', async () => {
-  // Flush any unblurred input values first
   const id = settings.provider;
-  if (BYOK_LIST.includes(id)) {
-    await persist({
-      apiKeys: { [id]: apiKeyInput.value.trim() },
-      models: { [id]: modelInput.value.trim() || PROVIDER_META[id].defaultModel },
-      customEndpointUrl: customEndpointInput.value.trim()
-    });
+  const trimmedEndpoint = customEndpointInput.value.trim();
+
+  // Request optional host permission FIRST (before any await) to preserve the user gesture
+  let permPromise = null;
+  if (id === PROVIDERS.CUSTOM && trimmedEndpoint && chrome.permissions?.request) {
+    try {
+      const origin = new URL(trimmedEndpoint).origin;
+      if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+        permPromise = chrome.permissions.request({ origins: [`${origin}/*`] });
+      }
+    } catch {
+      // invalid URL will be reported by the test runner below
+    }
   }
 
   btnTest.disabled = true;
@@ -241,16 +253,17 @@ btnTest.addEventListener('click', async () => {
   testResult.className = 'test-result muted';
 
   try {
-    // Request host permission automatically for non-localhost custom OpenAI-compatible servers
-    if (settings.provider === PROVIDERS.CUSTOM && settings.customEndpointUrl) {
-      try {
-        const origin = new URL(settings.customEndpointUrl).origin;
-        if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) && chrome.permissions?.request) {
-          await chrome.permissions.request({ origins: [`${origin}/*`] });
-        }
-      } catch {
-        // invalid URL will be reported by the test runner below
-      }
+    if (permPromise) {
+      await permPromise;
+    }
+
+    // Flush any unblurred input values
+    if (BYOK_LIST.includes(id)) {
+      await persist({
+        apiKeys: { [id]: apiKeyInput.value.trim() },
+        models: { [id]: modelInput.value.trim() || PROVIDER_META[id].defaultModel },
+        customEndpointUrl: trimmedEndpoint
+      });
     }
 
     // Check local Chrome Built-in AI first for chrome-builtin or free-auto (matches content script behavior)
@@ -258,12 +271,12 @@ btnTest.addEventListener('click', async () => {
       settings.provider === PROVIDERS.CHROME_BUILTIN ||
       settings.provider === PROVIDERS.FREE_AUTO
     ) {
-      const api = globalThis.LanguageModel || globalThis.ai?.languageModel;
+      const api = globalThis.LanguageModel;
       if (api && typeof api.availability === 'function' && typeof api.create === 'function') {
-        const status = await api.availability();
+        const status = await api.availability(LANGUAGE_MODEL_IO);
         if (status === 'available' || status === 'readily') {
           const t0 = Date.now();
-          const session = await api.create();
+          const session = await api.create(LANGUAGE_MODEL_IO);
           try {
             const sample = await session.prompt(
               'Summarize in 5 words: Plants convert sunlight into energy.'

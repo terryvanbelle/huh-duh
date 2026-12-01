@@ -11,6 +11,10 @@ test('manifest.json is valid Manifest V3 and all referenced assets exist', () =>
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'Huh? Duh!');
+  assert.ok(
+    manifest.description.length <= 132,
+    `Manifest description exceeds CWS 132-char limit (${manifest.description.length})`
+  );
   assert.equal(manifest.background.type, 'module');
 
   const filesToCheck = [

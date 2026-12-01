@@ -215,6 +215,8 @@ test('replacer replaces in-place, toggles original <-> rewritten, and restores c
   const pending = replacer.createPendingReplacement(range, 'huh', 'Complex jargon passage');
   assert.equal(pending.ok, true);
   assert.equal(pending.entry.wrapper.dataset.hdState, 'loading');
+  assert.equal(pending.entry.textSlot.getAttribute('aria-live'), 'polite');
+  assert.equal(pending.entry.textSlot.getAttribute('aria-busy'), 'true');
 
   replacer.applyRewrite(pending.id, 'Simple everyday explanation.', {
     providerLabel: 'Chrome Built-in AI (Free)',
@@ -222,6 +224,7 @@ test('replacer replaces in-place, toggles original <-> rewritten, and restores c
   });
 
   assert.equal(pending.entry.wrapper.dataset.hdState, 'rewritten');
+  assert.equal(pending.entry.textSlot.getAttribute('aria-busy'), 'false');
   assert.equal(pending.entry.textSlot.textContent, 'Simple everyday explanation.');
   assert.equal(pending.entry.toggleBtn.textContent, 'Huh?');
   assert.deepEqual(replacer.getStats(), { total: 1, showingRewritten: 1, showingOriginal: 0 });

@@ -208,17 +208,22 @@ async function callAnthropic({ fetchImpl, apiKey, model, systemPrompt, userPromp
   return text;
 }
 
+const LANGUAGE_MODEL_IO = {
+  expectedInputs: [{ type: 'text', languages: ['en'] }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }]
+};
+
 /**
  * Attempts Chrome's built-in LanguageModel API in the current JS context (service worker / window)
  * ONLY if the model is already ready (no user gesture needed to download).
  */
 export async function tryBuiltinLanguageModel({ systemPrompt, userPrompt, globalObj = globalThis }) {
-  const api = globalObj?.LanguageModel || globalObj?.ai?.languageModel;
+  const api = globalObj?.LanguageModel;
   if (!api || typeof api.availability !== 'function' || typeof api.create !== 'function') {
     throw new Error('Chrome Built-in AI (LanguageModel) is not supported in this browser.');
   }
 
-  const status = await api.availability();
+  const status = await api.availability(LANGUAGE_MODEL_IO);
   if (status === 'unavailable' || status === 'no') {
     throw new Error('Chrome Built-in AI (Gemini Nano) is unavailable on this device.');
   }
@@ -228,8 +233,24 @@ export async function tryBuiltinLanguageModel({ systemPrompt, userPrompt, global
     );
   }
 
+  const sampling = {};
+  if (typeof api.params === 'function') {
+    try {
+      const params = await api.params();
+      if (typeof params?.maxTemperature === 'number') {
+        sampling.temperature = Math.min(0.4, params.maxTemperature);
+      }
+      if (typeof params?.defaultTopK === 'number' && typeof params?.maxTopK === 'number') {
+        sampling.topK = Math.min(params.defaultTopK, params.maxTopK);
+      }
+    } catch {
+      // use defaults
+    }
+  }
+
   const session = await api.create({
-    systemPrompt,
+    ...LANGUAGE_MODEL_IO,
+    ...sampling,
     initialPrompts: [{ role: 'system', content: systemPrompt }]
   });
 

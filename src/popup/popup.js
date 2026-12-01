@@ -26,13 +26,18 @@ function openSettings() {
 openOptionsBtn.addEventListener('click', openSettings);
 openOptionsIcon.addEventListener('click', openSettings);
 
+const LANGUAGE_MODEL_IO = {
+  expectedInputs: [{ type: 'text', languages: ['en'] }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }]
+};
+
 async function checkLocalNanoStatus() {
-  const api = globalThis.LanguageModel || globalThis.ai?.languageModel;
+  const api = globalThis.LanguageModel;
   if (!api || typeof api.availability !== 'function') {
     return 'unavailable';
   }
   try {
-    const status = await api.availability();
+    const status = await api.availability(LANGUAGE_MODEL_IO);
     return status === 'no' ? 'unavailable' : status;
   } catch {
     return 'unavailable';
@@ -169,12 +174,13 @@ toggleContext.addEventListener('change', () => {
 });
 
 btnDownloadNano.addEventListener('click', async () => {
-  const api = globalThis.LanguageModel || globalThis.ai?.languageModel;
+  const api = globalThis.LanguageModel;
   if (!api || typeof api.create !== 'function') return;
   btnDownloadNano.disabled = true;
   btnDownloadNano.textContent = 'Starting Gemini Nano download…';
   try {
     const session = await api.create({
+      ...LANGUAGE_MODEL_IO,
       monitor(m) {
         m.addEventListener('downloadprogress', (e) => {
           const pct = e.total
